@@ -1,6 +1,7 @@
 import os
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import SQLAlchemyError 
 
 load_dotenv()
 
@@ -31,10 +32,14 @@ def store_report(engine):
 
        result = conn.execute(
         text("select name, price, stock from products order by name"))
-       print(result.fetchall())
+       print("PRODUCT CATALOG:")
+       for row in result:
+           print(row)
        customers = conn.execute(
         text("select email, sum(quantity) from users as u inner join orders as o on o.user_id = u.id group by user_id, email order by sum(quantity) desc limit 3"))
-       print(customers.fetchall())  
+       print("TOP 3 CUSTOMERS:")
+       for row in customers:
+           print(row)
       
 def add_product(engine, name, category, price, stock):
     """INSERT a product and return its new id."""
@@ -45,8 +50,12 @@ def add_product(engine, name, category, price, stock):
         return result.scalar()
     if quantity <= 0:
         raise ValueError("Quantity must be positive")
+
 def place_order(engine, email, product_name, quantity):
     """Create an order and decrement stock in one transaction."""
+    if quantity <= 0:
+     raise ValueError("Quantity must be positive")
+    
     with engine.begin() as conn:
        result = conn.execute(
            text("select id from users where email = :email"), {"email": email})
@@ -68,7 +77,19 @@ def place_order(engine, email, product_name, quantity):
            text("update products set stock = stock - :quantity where id = :product_id"), 
            {"quantity": quantity, "product_id": product_id})
 def main():
-    engine = get_engine()
+    try:
+
+        engine = get_engine()
+        with engine.connect() as conn:
+            conn.execute(text("select 1"))
+    except ValueError:
+        print("Error: DATABASE_URL is missing. Check your .env file.")
+        return
+
+    except SQLAlchemyError:
+        print("Error: Could not connect to the database.")
+        return
+
     while True:
         print("\n=== STORE MENU ===")
         print("1. Store report")
